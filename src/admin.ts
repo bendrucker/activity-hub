@@ -29,6 +29,7 @@ import {
   UPDATABLE_FIELDS,
   type FieldBackfillOptions,
 } from "./transform/fields";
+import { backfillPhotoSizes, PHOTO_SIZES_PAGE } from "./transform/photo-sizes";
 import { LAKE_BUILD_SUMMARY_KEY } from "./transform/protocol";
 import { backfillWahooWorkouts, type BackfillOptions } from "./wahoo/backfill";
 import { wahooClient, type WahooClient } from "./wahoo/client";
@@ -460,6 +461,33 @@ export async function handleFieldBackfill(
         limit,
         apply: params.get("apply") === "true",
         ...options,
+      }),
+    );
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+// A dry run reports what a page would measure without writing anything.
+// Applying rewrites each measured photo's metadata and enqueues publish for its
+// activity, so the site picks the size up through the queue.
+export async function handlePhotoSizes(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, env)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
+  const params = new URL(request.url).searchParams;
+  const limit = Number(params.get("limit") ?? PHOTO_SIZES_PAGE);
+  if (!Number.isInteger(limit) || limit < 1 || limit > PHOTO_SIZES_PAGE) {
+    return new Response(`limit must be an integer from 1 to ${PHOTO_SIZES_PAGE}`, { status: 400 });
+  }
+
+  try {
+    return Response.json(
+      await backfillPhotoSizes(env, {
+        cursor: params.get("cursor") ?? undefined,
+        limit,
+        apply: params.get("apply") === "true",
       }),
     );
   } catch (error) {

@@ -6,6 +6,7 @@ import {
   handleReconcile,
   handlePhotoBackfill,
   handlePhotoBackfillTargets,
+  handlePhotoSizes,
   handleStravaBackfill,
   handleTransform,
   handleWahooBackfill,
@@ -248,6 +249,12 @@ export default {
     if (url.pathname === "/admin/field-backfill") {
       if (request.method === "POST") {
         return handleFieldBackfill(request, env);
+      }
+      return new Response("Method Not Allowed", { status: 405 });
+    }
+    if (url.pathname === "/admin/photo-sizes") {
+      if (request.method === "POST") {
+        return handlePhotoSizes(request, env);
       }
       return new Response("Method Not Allowed", { status: 405 });
     }
