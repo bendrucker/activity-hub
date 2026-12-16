@@ -622,7 +622,9 @@ async function seedPublishable(activityId: string, sourceId = "9001"): Promise<v
       total_elevation_gain: 480,
     }),
   );
-  await env.RAW.put("raw/test/photos/one.jpg", "one");
+  await env.RAW.put("raw/test/photos/one.jpg", "one", {
+    customMetadata: { width: "4032", height: "3024" },
+  });
   await env.RAW.put("raw/test/photos/two.jpg", "two");
   await seedSource({
     source: "strava",
@@ -696,6 +698,11 @@ describe("the publish stage", () => {
       polyline: "_p~iF~ps|U",
       elevationProfile: [10, 20, 30],
       photoKeys: ["raw/test/photos/one.jpg", "raw/test/photos/two.jpg"],
+      // two.jpg was archived without dimensions, so it publishes its key alone.
+      photos: [
+        { key: "raw/test/photos/one.jpg", width: 4032, height: 3024 },
+        { key: "raw/test/photos/two.jpg" },
+      ],
     });
     expect(site.publishPowerCurve).toHaveBeenCalledWith("a1", [{ durationS: 5, watts: 400 }]);
     // A digest of publish's own inputs. The format that let a photo change go
@@ -1032,6 +1039,7 @@ describe("the publish stage", () => {
       polyline: null,
       elevationProfile: null,
       photoKeys: [],
+      photos: [],
     });
     expect(site.publishPowerCurve).not.toHaveBeenCalled();
     expect(await publishRow("a1")).toMatchObject({ status: "ok" });
@@ -1090,6 +1098,7 @@ describe("the publish stage", () => {
       polyline: null,
       elevationProfile: null,
       photoKeys: [],
+      photos: [],
     });
     expect(site.publishPowerCurve).not.toHaveBeenCalled();
     expect(await publishRow("a1")).toMatchObject({ status: "ok" });
@@ -1341,6 +1350,37 @@ describe("the publish stage", () => {
           "raw/test/photos/one.jpg",
           "raw/test/photos/three.jpg",
           "raw/test/photos/two.jpg",
+        ],
+      }),
+    );
+    expect(summary).toEqual({ ...EMPTY_SUMMARY, published: 1 });
+  });
+
+  // A photo archived before dimensions were recorded gains them only by its
+  // object being rewritten with metadata. The key is unchanged, so the
+  // dimensions have to move the fingerprint on their own.
+  it("republishes an activity whose photo gained dimensions", async () => {
+    await seedPublishable("a1");
+    await seedPublished("a1");
+    await env.RAW.put("raw/test/photos/two.jpg", "two", {
+      customMetadata: { width: "3024", height: "4032" },
+    });
+    const site = siteStub();
+
+    const summary = await consumeTransformBatch(batchOf([publishMessage("a1")]), testEnv, {
+      container: {
+        summarize: summarizeReturning({
+          outcome: { activityId: "a1", status: "ok", artifact: artifact() },
+        }),
+      },
+      site,
+    });
+
+    expect(site.publishActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        photos: [
+          { key: "raw/test/photos/one.jpg", width: 4032, height: 3024 },
+          { key: "raw/test/photos/two.jpg", width: 3024, height: 4032 },
         ],
       }),
     );
