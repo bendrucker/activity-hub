@@ -158,7 +158,7 @@ Publishing these tables to R2 Data Catalog as Iceberg is the next step and the d
 
 #### Feed Contract
 
-The `Publish` RPC accepts a feed row: hub ID, Strava ID (for permalinks), name, sport, start time, timezone, distance, moving time, elevation gain, average power and its source, an encoded polyline, an elevation profile, and photo keys. Power-curve bests arrive as a second call, replacing the activity's rows outright. The website renders from D1 alone and derives every aggregate itself.
+The `Publish` RPC accepts a feed row: hub ID, Strava ID (for permalinks), name, sport, start time, timezone, distance, moving time, elevation gain, average power and its source, an encoded polyline, an elevation profile, and photos, each a key with its width and height where known. The bare `photoKeys` list rides alongside until the site reads `photos`. Power-curve bests arrive as a second call, replacing the activity's rows outright. The website renders from D1 alone and derives every aggregate itself.
 
 The polyline holds every tenth track point, which keeps a five-hour ride under two kilobytes and renders identically at map scale. The elevation profile is 100 altitudes in metres spaced by distance rather than by time, so a climb occupies the width it covers on the map instead of the width it took to ride.
 
@@ -207,6 +207,8 @@ Every ride since 2013. All 4,118 rows with polylines decimated to every tenth po
 #### Photos
 
 Photo bytes serve from R2 through a site route. Strava CDN URLs are undocumented and may expire, and the hub already archives the bytes at full resolution.
+
+Each photo the webhook path archives carries its pixel dimensions as R2 custom metadata (`width`, `height`), read from the `sizes` entry Strava returns beside the downloaded URL. Publish reads them back from the listing it already makes, so the site can reserve space before an image loads. Photos archived earlier, and those the export import names one by one, publish without dimensions.
 
 #### Deletes and Edits
 

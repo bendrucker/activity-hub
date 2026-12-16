@@ -38,6 +38,10 @@ const PHOTOS_JSON = JSON.stringify([
       "100": "https://cdn.example/100.jpg",
       "5000": "https://cdn.example/5000.jpg",
     },
+    sizes: {
+      "100": [100, 75],
+      "5000": [4032, 3024],
+    },
   },
 ]);
 
@@ -159,6 +163,8 @@ describe("consumeStravaEvent", () => {
     );
     expect(storedPhoto).not.toBeNull();
     expect(photoStub.requests[0]!.url).toBe("https://cdn.example/5000.jpg");
+    // The dimensions of the rendition downloaded, not the first one listed.
+    expect(storedPhoto!.customMetadata).toEqual({ width: "4032", height: "3024" });
 
     const row = await sourceRow(String(ACTIVITY_ID));
     expect(row).toMatchObject({
@@ -524,7 +530,10 @@ describe("consumeStravaEvent on a refresh", () => {
     ]);
     const kept = await env.RAW.get(`${photosPrefix(ACTIVITY_ID)}photo-1.jpg`);
     expect(new Uint8Array(await kept!.arrayBuffer())).toEqual(new Uint8Array([9]));
-    expect(await env.RAW.head(`${photosPrefix(ACTIVITY_ID)}photo-2.jpg`)).not.toBeNull();
+    const added = await env.RAW.head(`${photosPrefix(ACTIVITY_ID)}photo-2.jpg`);
+    expect(added).not.toBeNull();
+    // Strava sent no `sizes`, so nothing is guessed.
+    expect(added!.customMetadata).toEqual({});
 
     const row = await sourceRow(String(ACTIVITY_ID));
     expect(row!.updated_at).not.toBe(SEEDED_UPDATED_AT);

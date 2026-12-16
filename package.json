@@ -15,22 +15,22 @@
   },
   "dependencies": {
     "@cloudflare/containers": "^0.3.7",
-    "@garmin/fitsdk": "^21.217.0",
+    "@garmin/fitsdk": "^21.218.0",
     "@mapbox/polyline": "^1.2.1",
-    "csv-parse": "^7.0.2",
+    "csv-parse": "^7.0.3",
     "tz-lookup": "^6.1.25",
     "ulid": "^3.0.2"
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.45.3",
-    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/vitest-plugin": "^1.11.3",
     "@types/bun": "^1.4.2",
     "@types/mapbox__polyline": "^1.0.5",
     "@types/tz-lookup": "^6.1.2",
     "oxfmt": "0.72.0",
     "oxlint": "1.87.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11",
+    "vitest": "^5.0.3",
     "wrangler": "^4.148.0"
   },
   "trustedDependencies": [
