@@ -6,7 +6,7 @@
       "name": "activity-hub-container",
       "dependencies": {
         "@duckdb/node-api": "1.5.5-r.5",
-        "@garmin/fitsdk": "21.218.0",
+        "@garmin/fitsdk": "21.223.0",
         "@mapbox/polyline": "1.2.1",
       },
       "devDependencies": {
@@ -41,7 +41,7 @@
 
     "@duckdb/node-bindings-win32-x64": ["@duckdb/node-bindings-win32-x64@1.5.5-r.5", "", { "os": "win32", "cpu": "x64" }, "sha512-mBGFn8netT/AAhK4TOG6Fw47+Db68CxCVtQ9qfxZc1kZAjds+aYrh17Fd/u5CbTDdxILsrcyuF8q9cUcm54kQA=="],
 
-    "@garmin/fitsdk": ["@garmin/fitsdk@21.218.0", "", {}, "sha512-Jbhedp3AJ/xJBSuiPBlPpwH5QISXd+GYtfnAUZ3u68hUqkzHiRWUhla8xj4tW/05w6gKsErEt+7GQCFap+a2kQ=="],
+    "@garmin/fitsdk": ["@garmin/fitsdk@21.223.0", "", {}, "sha512-grEZUwmCiYcX1lveahM/krj8hdvg0/JSa5cqHDZuiEGt4sqFj0t+2Ffafk8ulP9fBqdwq8u471aNE07YNrOwtA=="],
 
     "@mapbox/polyline": ["@mapbox/polyline@1.2.1", "", { "dependencies": { "meow": "^9.0.0" }, "bin": { "polyline": "bin/polyline.bin.js" } }, "sha512-sn0V18O3OzW4RCcPoUIVDWvEGQaBNH9a0y5lgqrf5hUycyw1CzrhEoxV5irzrMNXKCkw1xRsZXcaVbsVZggHXA=="],
 
