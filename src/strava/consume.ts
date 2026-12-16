@@ -1,5 +1,6 @@
 import { RateLimitedError, type StravaIngestMessage, parseRetryAfter } from "../ingest";
 import { markSourceDeleted, mergeRawKeys, touchSource, upsertSourceRecord } from "../registry";
+import { sizeFromStrava, sizeMetadata } from "../photo";
 import { indoorFromStrava, sportFromStrava } from "../sport";
 import { enqueueActivity } from "../transform/enqueue";
 import { stravaClient, type StravaClient } from "./client";
@@ -19,9 +20,11 @@ interface StravaActivityDetail {
   elapsed_time: number;
 }
 
+// `sizes` is keyed like `urls`, each entry `[width, height]` in pixels.
 interface StravaPhoto {
   unique_id: string;
   urls: Record<string, string>;
+  sizes?: Record<string, unknown>;
 }
 
 function detailKey(activityId: number): string {
@@ -85,8 +88,11 @@ async function fetchStreams(client: StravaClient, env: Env, activityId: number):
   return true;
 }
 
-function largestPhotoUrl(photo: StravaPhoto): string | undefined {
-  return photo.urls["5000"] ?? Object.values(photo.urls)[0];
+// The size key comes back with the URL so the matching `sizes` entry can be
+// read for the rendition actually downloaded.
+function largestPhoto(photo: StravaPhoto): [size: string, url: string] | undefined {
+  const renditions = Object.entries(photo.urls);
+  return renditions.find(([size]) => size === "5000") ?? renditions[0];
 }
 
 interface PhotoSync {
@@ -117,10 +123,11 @@ async function downloadPhoto(
   photo: StravaPhoto,
   fetch: typeof globalThis.fetch,
 ): Promise<boolean> {
-  const url = largestPhotoUrl(photo);
-  if (!url) {
+  const [rendition, url] = largestPhoto(photo) ?? [];
+  if (!rendition || !url) {
     return false;
   }
+  const size = sizeFromStrava(photo.sizes?.[rendition]);
   try {
     const download = await fetch(url);
     if (!download.ok) {
@@ -132,6 +139,7 @@ async function downloadPhoto(
     await env.RAW.put(
       `${photosPrefix(activityId)}${photo.unique_id}.jpg`,
       await download.arrayBuffer(),
+      size === undefined ? undefined : { customMetadata: sizeMetadata(size) },
     );
     return true;
   } catch (error) {

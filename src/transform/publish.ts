@@ -12,11 +12,20 @@ import {
   type StageRow,
 } from "../derived";
 import { lakeUri } from "../lake/location";
+import { sizeFromMetadata } from "../photo";
 import { indoorFromFit } from "../sport";
 import { traced } from "../trace";
 import { isWorkoutSummary } from "../wahoo/summary";
 import { publishClient, type PublishClient } from "./container";
 import type { PowerBest, PowerSource, PublishArtifact } from "./protocol";
+
+// Dimensions are absent for a photo archived before they were recorded, or by
+// a path that never had them, and the site lays that one out as it always has.
+export interface PublishedPhoto {
+  key: string;
+  width?: number;
+  height?: number;
+}
 
 // Hand-written on both sides. The site's Publish entrypoint lives in another
 // repo, so nothing generates this from its class, and a field that drifts
@@ -37,7 +46,11 @@ export interface PublishedActivity {
   powerSource: PowerSource;
   polyline: string | null;
   elevationProfile: number[] | null;
+  // The keys of `photos`, kept until the site reads `photos` instead. The
+  // site's schema strips a key it does not know, so `photos` is safe to send
+  // before it does.
   photoKeys: string[];
+  photos: PublishedPhoto[];
 }
 
 export interface SitePublisher {
@@ -197,7 +210,7 @@ export async function publishToSite(
     return publishWithoutTelemetry(env, activityId, registry, site, published);
   }
 
-  const { photoKeys, fingerprint } = await publishInputs(env.RAW, registry, decode);
+  const { photos, fingerprint } = await publishInputs(env.RAW, registry, decode);
   if (published === fingerprint) {
     return { fingerprint, status: "current" };
   }
@@ -214,7 +227,7 @@ export async function publishToSite(
   }
 
   const detail = await stravaDetail(env.RAW, registry.sources);
-  await site.publishActivity(row(activityId, registry, outcome.artifact, detail, photoKeys));
+  await site.publishActivity(row(activityId, registry, outcome.artifact, detail, photos));
   await site.publishPowerCurve(activityId, outcome.artifact.bests);
   return { fingerprint, status: "ok" };
 }
@@ -225,7 +238,8 @@ export async function publishToSite(
 // An activity that gains a photo moves none of decode's inputs, so publish
 // reports it current with the site still holding no photo.
 //
-// Photo objects never change once archived, so their keys are the whole input.
+// Photo bytes never change once archived, and the listing returns each
+// photo's dimensions beside its key, so the listing is the whole input.
 // Heading each one would spend a request to learn an etag that cannot have
 // moved. That leaves one list per photo prefix and one head for the provider
 // record, and neither waits on the other.
@@ -239,11 +253,11 @@ async function publishInputs(
   registry: ActivityRow,
   decode: StageRow | null,
   extraKeys: readonly string[] = [],
-): Promise<{ photoKeys: string[]; fingerprint: string }> {
+): Promise<{ photos: PublishedPhoto[]; fingerprint: string }> {
   const detailKey = stravaSource(registry.sources)?.rawKeys.detail;
   const keys = detailKey === undefined ? extraKeys : [...extraKeys, detailKey];
-  const [photoKeys, archived] = await Promise.all([
-    photos(bucket, registry.sources),
+  const [photos, archived] = await Promise.all([
+    archivedPhotos(bucket, registry.sources),
     inputFingerprint(bucket, keys),
   ]);
 
@@ -253,7 +267,7 @@ async function publishInputs(
     JSON.stringify([
       decode === null ? null : [decode.inputFingerprint, decode.artifactVersion],
       archived,
-      photoKeys,
+      photos,
       registry.name,
       registry.sport,
       registry.startedAt,
@@ -263,7 +277,7 @@ async function publishInputs(
       registry.sources.map((source) => [source.source, source.sourceId, source.indoor]),
     ]),
   );
-  return { photoKeys, fingerprint };
+  return { photos, fingerprint };
 }
 
 // Whether decode has said everything it is going to say. No archived original
@@ -317,7 +331,7 @@ async function publishFromDetail(
   published: string | undefined,
   detailKey: string,
 ): Promise<PublishResult> {
-  const { photoKeys, fingerprint } = await publishInputs(env.RAW, registry, null);
+  const { photos, fingerprint } = await publishInputs(env.RAW, registry, null);
   if (published === fingerprint) {
     return { fingerprint, status: "current" };
   }
@@ -349,7 +363,8 @@ async function publishFromDetail(
     powerSource: "none",
     polyline: null,
     elevationProfile: null,
-    photoKeys,
+    photoKeys: photoKeys(photos),
+    photos,
   });
   return { fingerprint, status: "ok" };
 }
@@ -375,7 +390,7 @@ async function publishFromWahooSummary(
   published: string | undefined,
   summaryKey: string,
 ): Promise<PublishResult> {
-  const { photoKeys, fingerprint } = await publishInputs(env.RAW, registry, null, [summaryKey]);
+  const { photos, fingerprint } = await publishInputs(env.RAW, registry, null, [summaryKey]);
   if (published === fingerprint) {
     return { fingerprint, status: "current" };
   }
@@ -423,7 +438,8 @@ async function publishFromWahooSummary(
     powerSource: "none",
     polyline: null,
     elevationProfile: null,
-    photoKeys,
+    photoKeys: photoKeys(photos),
+    photos,
   });
   return { fingerprint, status: "ok" };
 }
@@ -477,7 +493,7 @@ function row(
   registry: ActivityRow,
   artifact: PublishArtifact,
   detail: StravaDetail | null,
-  photoKeys: string[],
+  photos: PublishedPhoto[],
 ): PublishedActivity {
   return {
     activityId,
@@ -494,7 +510,8 @@ function row(
     powerSource: artifact.powerSource,
     polyline: artifact.polyline,
     elevationProfile: artifact.elevationProfile,
-    photoKeys,
+    photoKeys: photoKeys(photos),
+    photos,
   };
 }
 
@@ -618,40 +635,51 @@ function number(value: unknown): number | null {
 // Two shapes reach raw_keys: the webhook path records one `photos` entry
 // holding a prefix, and the import path records a `photos/<name>` entry per
 // file. Only the prefix costs a list.
-async function photos(bucket: R2Bucket, sources: readonly ActivitySource[]): Promise<string[]> {
-  const keys = new Set<string>();
+async function archivedPhotos(
+  bucket: R2Bucket,
+  sources: readonly ActivitySource[],
+): Promise<PublishedPhoto[]> {
+  // An import-path key is named rather than listed, so it carries no
+  // dimensions unless a listing also returns it.
+  const photos = new Map<string, PublishedPhoto>();
   const prefixes: string[] = [];
   for (const source of sources) {
     for (const [name, key] of Object.entries(source.rawKeys)) {
       if (name === "photos") {
         prefixes.push(key);
       } else if (name.startsWith("photos/")) {
-        keys.add(key);
+        photos.set(key, { key });
       }
     }
   }
 
   // One prefix per source, each independent of the others. Collecting them
-  // first is what lets the listings go out together, and the Set still dedupes
+  // first is what lets the listings go out together, and the Map still dedupes
   // whatever two overlapping prefixes both return.
   for (const listed of await Promise.all(prefixes.map((prefix) => listPrefix(bucket, prefix)))) {
-    for (const key of listed) {
-      keys.add(key);
+    for (const photo of listed) {
+      photos.set(photo.key, photo);
     }
   }
-  return [...keys].toSorted();
+  return [...photos.values()].toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-async function listPrefix(bucket: R2Bucket, prefix: string): Promise<string[]> {
-  const keys: string[] = [];
+function photoKeys(photos: readonly PublishedPhoto[]): string[] {
+  return photos.map((photo) => photo.key);
+}
+
+async function listPrefix(bucket: R2Bucket, prefix: string): Promise<PublishedPhoto[]> {
+  const photos: PublishedPhoto[] = [];
   let cursor: string | undefined;
   do {
     // Cursor pagination: the next cursor and the truncation flag both come
     // off the previous response.
     // oxlint-disable-next-line no-await-in-loop
-    const listed = await bucket.list({ prefix, cursor });
-    keys.push(...listed.objects.map((object) => object.key));
+    const listed = await bucket.list({ prefix, cursor, include: ["customMetadata"] });
+    for (const object of listed.objects) {
+      photos.push({ key: object.key, ...sizeFromMetadata(object.customMetadata) });
+    }
     cursor = listed.truncated ? listed.cursor : undefined;
   } while (cursor !== undefined);
-  return keys;
+  return photos;
 }
