@@ -322,6 +322,27 @@ The cron deletes each target as it takes it, whether or not that id earned a mes
 
 The table emptying is the measure of progress. The unphotographed count stalls above zero instead, because an activity that turns out to have no photos gains no key and stays in that set forever. Once the table is empty the cron is a no-op and can stay deployed.
 
+#### Photo Sizes
+
+Photos archived before downloads recorded their dimensions have none in their R2 metadata, so the site cannot reserve their space. This route walks the activities that have photos, measures each unsized JPEG or PNG from its own bytes (honoring EXIF orientation), and on `apply=true` rewrites the object with the size in its metadata and enqueues publish for the activity. Publish lists the size back and its fingerprint moves, so the site gets the new row through the queue.
+
+```sh
+# Report what a page would measure. A dry run reads only the head of each file.
+# Pass `nextCursor` back as `cursor` until it is null.
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "https://hub.bendrucker.me/admin/photo-sizes"
+# {"applied":false,"activities":25,"photos":60,"sized":4,"measured":55,
+#  "unmeasurable":["raw/.../photos/clip.mp4"],"missing":[],"republished":0,
+#  "failures":[],"nextCursor":"..."}
+
+# The same walk, writing sizes and enqueuing publish. The site must already
+# store `photos`.
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "https://hub.bendrucker.me/admin/photo-sizes?apply=true"
+```
+
+A page covers at most `PHOTO_SIZES_PAGE` activities and holds one photo in memory at a time. Rerunning a page is safe: a photo that already carries a size is counted as `sized` and left alone.
+
 ## Infrastructure
 
 `terraform/` holds the Terraform for everything the worker is reached through: the

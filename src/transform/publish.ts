@@ -241,8 +241,8 @@ export async function publishToSite(
 // Photo bytes never change once archived, and the listing returns each
 // photo's dimensions beside its key, so the listing is the whole input.
 // Heading each one would spend a request to learn an etag that cannot have
-// moved. That leaves one list per photo prefix and one head for the provider
-// record, and neither waits on the other.
+// moved. That leaves one list per photo prefix or directory and one head for
+// the provider record, and neither waits on the other.
 //
 // The registry fields are free, since the query that loaded the row already
 // read them. They only reach here when a source's `updated_at` moved with
@@ -634,31 +634,43 @@ function number(value: unknown): number | null {
 
 // Two shapes reach raw_keys: the webhook path records one `photos` entry
 // holding a prefix, and the import path records a `photos/<name>` entry per
-// file. Only the prefix costs a list.
-async function archivedPhotos(
+// file. Dimensions only come back from a listing, so a named key's directory
+// is listed too, and that listing fills in sizes for the named keys without
+// adding any object the registry never recorded.
+export async function archivedPhotos(
   bucket: R2Bucket,
   sources: readonly ActivitySource[],
 ): Promise<PublishedPhoto[]> {
-  // An import-path key is named rather than listed, so it carries no
-  // dimensions unless a listing also returns it.
   const photos = new Map<string, PublishedPhoto>();
-  const prefixes: string[] = [];
+  const prefixes = new Set<string>();
+  const directories = new Set<string>();
   for (const source of sources) {
     for (const [name, key] of Object.entries(source.rawKeys)) {
       if (name === "photos") {
-        prefixes.push(key);
+        prefixes.add(key);
       } else if (name.startsWith("photos/")) {
         photos.set(key, { key });
+        directories.add(key.slice(0, key.lastIndexOf("/") + 1));
       }
     }
   }
 
-  // One prefix per source, each independent of the others. Collecting them
-  // first is what lets the listings go out together, and the Map still dedupes
-  // whatever two overlapping prefixes both return.
-  for (const listed of await Promise.all(prefixes.map((prefix) => listPrefix(bucket, prefix)))) {
+  // Every listing is independent of the others, so they go out together. The
+  // Map dedupes whatever two overlapping listings both return.
+  const listings = [
+    ...[...prefixes].map(async (prefix) => ({
+      owned: true,
+      listed: await listPrefix(bucket, prefix),
+    })),
+    ...[...directories]
+      .filter((directory) => !prefixes.has(directory))
+      .map(async (directory) => ({ owned: false, listed: await listPrefix(bucket, directory) })),
+  ];
+  for (const { owned, listed } of await Promise.all(listings)) {
     for (const photo of listed) {
-      photos.set(photo.key, photo);
+      if (owned || photos.has(photo.key)) {
+        photos.set(photo.key, photo);
+      }
     }
   }
   return [...photos.values()].toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

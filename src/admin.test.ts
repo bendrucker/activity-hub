@@ -10,6 +10,7 @@ import {
   handleLake,
   handlePhotoBackfill,
   handlePhotoBackfillTargets,
+  handlePhotoSizes,
   handlePipeline,
   handleReconcile,
   handleStravaBackfill,
@@ -1115,5 +1116,30 @@ describe("handleFieldBackfill", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ field: "indoor", applied: false });
+  });
+});
+
+describe("handlePhotoSizes", () => {
+  function sizesRequest(query: string, authorization = "Bearer admin-secret"): Request {
+    return new Request(`https://hub.example/admin/photo-sizes?${query}`, {
+      method: "POST",
+      headers: { Authorization: authorization },
+    });
+  }
+
+  it("rejects a request without the admin token", async () => {
+    const response = await handlePhotoSizes(sizesRequest("", "Bearer wrong"), testEnv());
+    expect(response.status).toBe(403);
+  });
+
+  it.each(["0", "26", "2.5", "many"])("rejects a limit of %s", async (limit) => {
+    const response = await handlePhotoSizes(sizesRequest(`limit=${limit}`), testEnv());
+    expect(response.status).toBe(400);
+  });
+
+  it("answers a dry run by default", async () => {
+    const response = await handlePhotoSizes(sizesRequest(""), testEnv());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ applied: false });
   });
 });
