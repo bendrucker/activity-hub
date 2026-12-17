@@ -143,17 +143,17 @@ The consumer re-reads raw keys from the registry rather than trusting the messag
 
 Inventory of every credential the system needs and where it lives.
 
-| Secret                                            | Location                                         | Consumer                                                                                    |
-| ------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `ADMIN_TOKEN`                                     | Worker secret, generated in `terraform/`         | Every `/admin/*` route                                                                      |
-| `CLOUDFLARE_API_TOKEN`                            | Secrets Manager `terraform/activity-hub/ci`      | `ci.yml` deploy (migrations + `wrangler deploy`), and `wrangler` from a laptop              |
-| `STRAVA_CLIENT_SECRET`                            | Worker secret (`wrangler secret put`)            | Strava OAuth token refresh and webhook subscription management                              |
-| `STRAVA_VERIFY_TOKEN`                             | Worker secret (`wrangler secret put`)            | Webhook subscription validation ([#8](https://github.com/bendrucker/activity-hub/issues/8)) |
-| `WAHOO_CLIENT_ID` / `WAHOO_CLIENT_SECRET`         | Worker secrets (`wrangler secret put`)           | Wahoo OAuth + webhooks ([#11](https://github.com/bendrucker/activity-hub/issues/11))        |
-| `WAHOO_WEBHOOK_TOKEN`                             | Worker secret (`wrangler secret put`)            | Wahoo webhook receiver ([#11](https://github.com/bendrucker/activity-hub/issues/11))        |
-| `R2_ACCOUNT_ID`                                   | Worker secret (`wrangler secret put`)            | Decode container's S3 endpoint                                                              |
-| `R2_RAW_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY`  | Worker secrets, set by each deploy               | Decode container reading `activity-hub-raw`                                                 |
-| `R2_LAKE_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY` | Worker secrets, set by each deploy               | Decode container writing `activity-hub-lake`                                                |
+| Secret                                            | Location                                    | Consumer                                                                                    |
+| ------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `ADMIN_TOKEN`                                     | Worker secret, generated in `terraform/`    | Every `/admin/*` route                                                                      |
+| `CLOUDFLARE_API_TOKEN`                            | Secrets Manager `terraform/activity-hub/ci` | `ci.yml` deploy (migrations + `wrangler deploy`), and `wrangler` from a laptop              |
+| `STRAVA_CLIENT_SECRET`                            | Worker secret (`wrangler secret put`)       | Strava OAuth token refresh and webhook subscription management                              |
+| `STRAVA_VERIFY_TOKEN`                             | Worker secret (`wrangler secret put`)       | Webhook subscription validation ([#8](https://github.com/bendrucker/activity-hub/issues/8)) |
+| `WAHOO_CLIENT_ID` / `WAHOO_CLIENT_SECRET`         | Worker secrets (`wrangler secret put`)      | Wahoo OAuth + webhooks ([#11](https://github.com/bendrucker/activity-hub/issues/11))        |
+| `WAHOO_WEBHOOK_TOKEN`                             | Worker secret (`wrangler secret put`)       | Wahoo webhook receiver ([#11](https://github.com/bendrucker/activity-hub/issues/11))        |
+| `R2_ACCOUNT_ID`                                   | Worker secret (`wrangler secret put`)       | Decode container's S3 endpoint                                                              |
+| `R2_RAW_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY`  | Worker secrets, set by each deploy          | Decode container reading `activity-hub-raw`                                                 |
+| `R2_LAKE_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY` | Worker secrets, set by each deploy          | Decode container writing `activity-hub-lake`                                                |
 
 `STRAVA_CLIENT_ID` and `STRAVA_ATHLETE_ID` are public identifiers, committed as
 vars in `wrangler.jsonc`. `STRAVA_SUBSCRIPTION_ID` is also a committed var,
