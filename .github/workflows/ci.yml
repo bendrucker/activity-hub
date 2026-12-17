@@ -80,28 +80,15 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: deploy
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # bendrucker/infrastructure mints the Cloudflare credentials and keeps
-      # them in this secret, so a rotation there reaches the next deploy.
-      - uses: aws-actions/configure-aws-credentials@v5
-        with:
-          role-to-assume: arn:aws:iam::278105230435:role/managed/activity-hub-ci
-          aws-region: us-east-1
-      - name: Read deploy credentials
-        run: |
-          credentials=$(aws secretsmanager get-secret-value --secret-id terraform/activity-hub/ci --query SecretString --output text)
-          for value in $(jq -r '.[]' <<<"$credentials"); do echo "::add-mask::$value"; done
-          echo "CLOUDFLARE_API_TOKEN=$(jq -r .CLOUDFLARE_API_TOKEN <<<"$credentials")" >> "$GITHUB_ENV"
-          jq 'del(.CLOUDFLARE_API_TOKEN)' <<<"$credentials" > "$RUNNER_TEMP/worker-secrets.json"
       - name: Apply D1 migrations
         run: bun run wrangler d1 migrations apply activity-hub-registry --remote
-      # The R2 keys go up with every deploy, so the worker always holds the
-      # ones the secret names.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Deploy worker
-        run: bun run wrangler deploy --secrets-file "$RUNNER_TEMP/worker-secrets.json"
+        run: bun run wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
