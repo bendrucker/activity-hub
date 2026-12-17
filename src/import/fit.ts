@@ -332,9 +332,7 @@ function date(value: number | string | Date | undefined): Date | null {
   return converted;
 }
 
-// A float field holding the FIT invalid pattern decodes to NaN: the SDK's
-// invalid check compares the read value against the integer 0xFFFFFFFF, which
-// never equals the NaN that `getFloat32` returns for those bytes.
+// Keeps NaN and Infinity out of the columns, whatever the SDK hands back.
 function number(value: number | undefined): number | null {
   return value != null && Number.isFinite(value) ? value : null;
 }
