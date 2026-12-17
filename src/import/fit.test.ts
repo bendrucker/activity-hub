@@ -620,7 +620,7 @@ describe("decodeFit missing values", () => {
     expect(record?.distance).toBe(0);
   });
 
-  it("nulls a float field carrying the FIT invalid pattern instead of NaN", () => {
+  it("drops a float field carrying the FIT invalid pattern instead of decoding NaN", () => {
     const ascent = developerField(0, 0, "ascent");
     const bytes = encode(
       [
@@ -634,13 +634,13 @@ describe("decodeFit missing values", () => {
       [ascent],
     );
 
-    // The SDK compares a float against the integer 0xFFFFFFFF to detect an
-    // unset field, so the invalid bytes a device writes decode to NaN.
+    // The invalid bytes a device writes read back as NaN, which the SDK treats
+    // as unset and leaves out, so the record carries no developer fields.
     const patched = invalidateFloat(bytes, 42.5);
     const activity = decodeFit(patched);
 
     expect(activity.errors).toEqual([]);
-    expect(activity.records[0]?.developer_fields).toEqual({ ascent: null });
+    expect(activity.records[0]?.developer_fields).toBeNull();
     expect(activity.records[0]?.heart_rate).toBe(120);
   });
 
