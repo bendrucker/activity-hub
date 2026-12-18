@@ -215,9 +215,10 @@ The worker authenticates against whatever it was last given, so an apply that
 generates a new value locks nothing out until that command runs.
 
 The DNS record, the worker route, the Access applications, and the service token
-are Terraform-managed in [`terraform/`](terraform). Its HCP Terraform workspace is
-VCS-connected, so applies run from a merge to `main` rather than from a local
-`terraform apply`.
+are Terraform-managed in [`terraform/`](terraform). `.github/workflows/terraform.yml` applies
+it on a merge to `main` rather than from a local `terraform apply`. Reading
+its outputs locally needs the Administrator SSO profile, which can read the
+state in S3.
 
 ## Archive Coverage
 
@@ -354,13 +355,13 @@ A page covers at most `PHOTO_SIZES_PAGE` activities and holds one photo in memor
 `hub` DNS record, the Workers route that binds the hostname to the script, the
 two Access applications guarding `/admin` and `/auth`, and the policies and
 service token they match on. It also generates `ADMIN_TOKEN`, which needs no
-Cloudflare API call at all. An HCP Terraform workspace named `activity-hub`
-applies it on merge to `main`, triggered by changes under `terraform/`. There is no
+Cloudflare API call at all. `.github/workflows/terraform.yml` applies it on merge to `main`, triggered by
+changes under `terraform/`. There is no
 local apply path.
 
 Credentials stay in [bendrucker/infrastructure](https://github.com/bendrucker/infrastructure),
 along with the zone: the two R2 tokens the decode container uses, and the
-account token CI deploys with. The Cloudflare token this workspace runs as
+account token CI deploys with. The Cloudflare token these runs use
 covers Access plus DNS and Workers routes on one zone, so managing anything
 account-scoped here means widening that token there first.
 

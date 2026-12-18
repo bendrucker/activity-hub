@@ -1,13 +1,13 @@
-# Applied by the `activity-hub` HCP Terraform workspace on merge to main. There
-# is no local apply path.
+# Applied by .github/workflows/terraform.yml on merge to main, under a role
+# bendrucker/infrastructure creates. The state is readable locally under the
+# Administrator SSO profile.
 terraform {
-  cloud {
-    organization = "bendrucker"
-
-    workspaces {
-      name = "activity-hub"
-    }
+  backend "s3" {
+    bucket       = "ben-drucker-terraform-state"
+    key          = "activity-hub/terraform.tfstate"
+    region       = "us-east-1"
+    use_lockfile = true
   }
 
-  required_version = ">= 1.5"
+  required_version = ">= 1.11"
 }
