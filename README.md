@@ -145,7 +145,7 @@ Inventory of every credential the system needs and where it lives.
 
 | Secret                                            | Location                                    | Consumer                                                                                    |
 | ------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `ADMIN_TOKEN`                                     | Worker secret, generated in `terraform/`    | Every `/admin/*` route                                                                      |
+| `ADMIN_TOKEN`                                     | Secrets Manager `terraform/activity-hub/ci` | Every `/admin/*` route                                                                      |
 | `CLOUDFLARE_API_TOKEN`                            | Secrets Manager `terraform/activity-hub/ci` | `ci.yml` deploy (migrations + `wrangler deploy`), and `wrangler` from a laptop              |
 | `STRAVA_CLIENT_SECRET`                            | Worker secret (`wrangler secret put`)       | Strava OAuth token refresh and webhook subscription management                              |
 | `STRAVA_VERIFY_TOKEN`                             | Worker secret (`wrangler secret put`)       | Webhook subscription validation ([#8](https://github.com/bendrucker/activity-hub/issues/8)) |
@@ -163,8 +163,8 @@ generated with `openssl rand -hex 16`.
 
 R2 API tokens apply a single permission level across the buckets they cover, so
 raw reads and lake writes are two separate tokens. Both are Terraform-managed in
-`bendrucker/infrastructure`, which keeps their S3 keys with the deploy token
-in the Secrets Manager secret `terraform/activity-hub/ci`. The deploy job reads
+`bendrucker/infrastructure`, which keeps their S3 keys, `ADMIN_TOKEN` and the
+deploy token in the Secrets Manager secret `terraform/activity-hub/ci`. The deploy job reads
 it through an OIDC role and uploads the keys with `wrangler deploy
 --secrets-file`, so a rotation there takes effect on the next deploy. From a
 laptop, `aws secretsmanager get-secret-value --secret-id
@@ -198,21 +198,21 @@ curl -H "CF-Access-Client-Id: $(terraform -chdir=terraform output -raw access_cl
      https://hub.bendrucker.me/admin/consume-log
 ```
 
+`ADMIN_TOKEN` comes from the same Secrets Manager secret the deploy job reads:
+
+```sh
+ADMIN_TOKEN=$(aws secretsmanager get-secret-value --secret-id terraform/activity-hub/ci \
+  --query SecretString --output text | jq -r .ADMIN_TOKEN)
+```
+
 Cloudflare returns a service token's secret only when it issues one, so
 incrementing `client_secret_version` on the resource is how a new secret reaches
 state. The previous secret keeps working until
-`previous_client_secret_expires_at`. Changing the `keepers` date on
-`random_password.hub_admin` rotates `ADMIN_TOKEN` the same way.
+`previous_client_secret_expires_at`.
 
-`ADMIN_TOKEN` is generated in `terraform/` but not deployed from there. Terraform
-cannot write Worker secrets, so pushing the value is a separate step:
-
-```sh
-terraform -chdir=terraform output -raw admin_token | bun run wrangler secret put ADMIN_TOKEN
-```
-
-The worker authenticates against whatever it was last given, so an apply that
-generates a new value locks nothing out until that command runs.
+`ADMIN_TOKEN` is a `random_password` in `bendrucker/infrastructure`. Changing
+its `keepers` date rotates it there, and the next deploy here uploads the new
+value. The worker accepts the old one until that deploy.
 
 The DNS record, the worker route, the Access applications, and the service token
 are Terraform-managed in [`terraform/`](terraform). `.github/workflows/terraform.yml` applies
@@ -354,14 +354,13 @@ A page covers at most `PHOTO_SIZES_PAGE` activities and holds one photo in memor
 `terraform/` holds the Terraform for everything the worker is reached through: the
 `hub` DNS record, the Workers route that binds the hostname to the script, the
 two Access applications guarding `/admin` and `/auth`, and the policies and
-service token they match on. It also generates `ADMIN_TOKEN`, which needs no
-Cloudflare API call at all. `.github/workflows/terraform.yml` applies it on merge to `main`, triggered by
+service token they match on. `.github/workflows/terraform.yml` applies it on merge to `main`, triggered by
 changes under `terraform/`. There is no
 local apply path.
 
 Credentials stay in [bendrucker/infrastructure](https://github.com/bendrucker/infrastructure),
-along with the zone: the two R2 tokens the decode container uses, and the
-account token CI deploys with. The Cloudflare token these runs use
+along with the zone: the two R2 tokens the decode container uses, `ADMIN_TOKEN`,
+and the account token CI deploys with. The Cloudflare token these runs use
 covers Access plus DNS and Workers routes on one zone, so managing anything
 account-scoped here means widening that token there first.
 

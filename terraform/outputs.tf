@@ -8,9 +8,3 @@ output "access_client_secret" {
   value       = cloudflare_zero_trust_access_service_token.hub.client_secret
   sensitive   = true
 }
-
-output "admin_token" {
-  description = "Bearer token for the activity-hub /admin routes"
-  value       = random_password.hub_admin.result
-  sensitive   = true
-}
