@@ -11,6 +11,6 @@ resource "random_password" "hub_admin" {
 
   # Changing this replaces the password, which rotates the token.
   keepers = {
-    rotated = "2026-09-27"
+    rotated = "2026-12-18"
   }
 }
