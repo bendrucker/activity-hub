@@ -21,8 +21,8 @@ resource "cloudflare_zero_trust_access_service_token" "hub" {
 
   # Incrementing this issues a new client_secret and puts it in state. The
   # previous secret keeps working until previous_client_secret_expires_at.
-  client_secret_version             = 2
-  previous_client_secret_expires_at = "2026-09-28T00:00:00Z"
+  client_secret_version             = 3
+  previous_client_secret_expires_at = "2026-12-19T00:00:00Z"
 }
 
 # Access ids carry an `accounts/` prefix that the DNS record and the workers
