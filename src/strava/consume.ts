@@ -13,6 +13,7 @@ export interface ConsumeOptions {
 
 interface StravaActivityDetail {
   id: number;
+  athlete?: { id: number };
   start_date: string;
   timezone: string;
   sport_type: string;
@@ -69,6 +70,16 @@ async function fetchDetailText(client: StravaClient, activityId: number): Promis
     );
   }
   return response.text();
+}
+
+function isOwnActivity(detail: StravaActivityDetail, env: Env): boolean {
+  if (detail.athlete?.id === Number(env.STRAVA_ATHLETE_ID)) {
+    return true;
+  }
+  console.warn(
+    `Strava activity ${detail.id} belongs to athlete ${String(detail.athlete?.id)}, skipping`,
+  );
+  return false;
 }
 
 async function fetchStreams(client: StravaClient, env: Env, activityId: number): Promise<boolean> {
@@ -225,6 +236,10 @@ async function refreshActivity(
   if (text === null) {
     return "skipped: activity not found";
   }
+  const detail = JSON.parse(text) as StravaActivityDetail;
+  if (!isOwnActivity(detail, env)) {
+    return "skipped: activity belongs to another athlete";
+  }
 
   const stored = await env.RAW.get(detailKey(activityId));
   const detailChanged = (await stored?.text()) !== text;
@@ -252,7 +267,7 @@ async function refreshActivity(
   console.log(
     `Strava activity ${activityId} refreshed: detail ${detailChanged ? "changed" : "unchanged"}, ${photos.added} new photos, streams ${streamsAdded ? "filled" : "unchanged"}`,
   );
-  await upsertDetail(env, activityId, JSON.parse(text) as StravaActivityDetail, rawKeys);
+  await upsertDetail(env, activityId, detail, rawKeys);
 }
 
 // One Strava read, the photo listing, and nothing else. The backfill population
@@ -322,17 +337,25 @@ export async function consumeStravaEvent(
   const client = options.client ?? stravaClient(env);
   const activityId = message.objectId;
 
+  const text = await fetchDetailText(client, activityId);
   if (message.kind === "delete") {
+    // The event alone is not trusted. Only a 404 from the API confirms a delete.
+    if (text !== null) {
+      console.warn(`Strava activity ${activityId} still exists, ignoring delete`);
+      return "skipped: activity still exists";
+    }
     const deleted = await markSourceDeleted(env.REGISTRY, "strava", String(activityId));
     if (deleted !== null) {
       await enqueueActivity(env, deleted, "publish");
     }
     return;
   }
-
-  const text = await fetchDetailText(client, activityId);
   if (text === null) {
     return "skipped: activity not found";
+  }
+  const detail = JSON.parse(text) as StravaActivityDetail;
+  if (!isOwnActivity(detail, env)) {
+    return "skipped: activity belongs to another athlete";
   }
   await env.RAW.put(detailKey(activityId), text);
 
@@ -348,5 +371,5 @@ export async function consumeStravaEvent(
     }
   }
 
-  await upsertDetail(env, activityId, JSON.parse(text) as StravaActivityDetail, rawKeys);
+  await upsertDetail(env, activityId, detail, rawKeys);
 }

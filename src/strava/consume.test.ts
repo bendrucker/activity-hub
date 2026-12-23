@@ -19,6 +19,7 @@ const ACTIVITY_ID = 42;
 
 const DETAIL_JSON = JSON.stringify({
   id: ACTIVITY_ID,
+  athlete: { id: Number(testEnv.STRAVA_ATHLETE_ID) },
   name: "Morning Gravel",
   sport_type: "GravelRide",
   start_date: "2026-07-01T14:00:00Z",
@@ -323,14 +324,12 @@ describe("consumeStravaEvent", () => {
     );
     await consumeStravaEvent(message(), testEnv, { client: apiClient(stub) });
 
-    const deleteStub = stubFetch(() => {
-      throw new Error("delete should not fetch");
-    });
+    const deleteStub = stubFetch(() => new Response("not found", { status: 404 }));
     await consumeStravaEvent(message({ kind: "delete" }), testEnv, {
       client: apiClient(deleteStub),
     });
 
-    expect(deleteStub.requests).toHaveLength(0);
+    expect(deleteStub.requests).toHaveLength(1);
     const row = await sourceRow(String(ACTIVITY_ID));
     expect(row?.deleted_at).not.toBeNull();
     expect(await env.RAW.get(detailKey(ACTIVITY_ID))).not.toBeNull();
@@ -356,7 +355,7 @@ describe("consumeStravaEvent", () => {
     const send = vi.spyOn(testEnv.TRANSFORM_QUEUE, "send");
 
     await consumeStravaEvent(message({ kind: "delete" }), testEnv, {
-      client: apiClient(stubFetch(() => new Response("[]"))),
+      client: apiClient(stubFetch(() => new Response("not found", { status: 404 }))),
     });
 
     expect(send).toHaveBeenCalledWith({
@@ -366,11 +365,64 @@ describe("consumeStravaEvent", () => {
     send.mockRestore();
   });
 
+  it("keeps the source when Strava still returns the activity", async () => {
+    await seedActivity();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const send = vi.spyOn(testEnv.TRANSFORM_QUEUE, "send");
+
+    const outcome = await consumeStravaEvent(message({ kind: "delete" }), testEnv, {
+      client: apiClient(stubFetch(() => new Response(DETAIL_JSON))),
+    });
+
+    expect(outcome).toBe("skipped: activity still exists");
+    const row = await sourceRow(String(ACTIVITY_ID));
+    expect(row?.deleted_at).toBeNull();
+    expect(row?.updated_at).toBe(SEEDED_UPDATED_AT);
+    expect(send).not.toHaveBeenCalled();
+    warn.mockRestore();
+    send.mockRestore();
+  });
+
+  it("keeps the source when the delete cannot be confirmed", async () => {
+    await seedActivity();
+
+    await expect(
+      consumeStravaEvent(message({ kind: "delete" }), testEnv, {
+        client: apiClient(stubFetch(() => new Response("boom", { status: 500 }))),
+      }),
+    ).rejects.toThrow("fetch failed: 500");
+
+    expect((await sourceRow(String(ACTIVITY_ID)))?.deleted_at).toBeNull();
+  });
+
+  it.each<{ name: string; event: StravaIngestMessage }>([
+    { name: "create", event: message() },
+    { name: "update", event: message({ kind: "update" }) },
+    { name: "refresh", event: REFRESH_MESSAGE },
+  ])("stores nothing for another athlete's activity on $name", async ({ event }) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const detail = JSON.stringify({ ...JSON.parse(DETAIL_JSON), athlete: { id: 1 } });
+    const stub = stubFetch(
+      respondByPath({
+        [`/api/v3/activities/${ACTIVITY_ID}`]: () => new Response(detail),
+        [`/api/v3/activities/${ACTIVITY_ID}/streams`]: () => new Response(STREAMS_JSON),
+        [`/api/v3/activities/${ACTIVITY_ID}/photos`]: () => new Response("[]"),
+      }),
+    );
+
+    const outcome = await consumeStravaEvent(event, testEnv, { client: apiClient(stub) });
+
+    expect(outcome).toBe("skipped: activity belongs to another athlete");
+    expect(await env.RAW.get(detailKey(ACTIVITY_ID))).toBeNull();
+    expect(await sourceRow(String(ACTIVITY_ID))).toBeNull();
+    warn.mockRestore();
+  });
+
   it("enqueues nothing when the deleted source was never recorded", async () => {
     const send = vi.spyOn(testEnv.TRANSFORM_QUEUE, "send");
 
     await consumeStravaEvent(message({ kind: "delete" }), testEnv, {
-      client: apiClient(stubFetch(() => new Response("[]"))),
+      client: apiClient(stubFetch(() => new Response("not found", { status: 404 }))),
     });
 
     expect(send).not.toHaveBeenCalled();
@@ -387,8 +439,9 @@ describe("consumeStravaEvent", () => {
     );
     await consumeStravaEvent(message(), testEnv, { client: apiClient(stub) });
     await consumeStravaEvent(message({ kind: "delete" }), testEnv, {
-      client: apiClient(stub),
+      client: apiClient(stubFetch(() => new Response("not found", { status: 404 }))),
     });
+    expect((await sourceRow(String(ACTIVITY_ID)))?.deleted_at).not.toBeNull();
     await consumeStravaEvent(message(), testEnv, { client: apiClient(stub) });
 
     const row = await sourceRow(String(ACTIVITY_ID));
