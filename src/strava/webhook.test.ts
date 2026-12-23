@@ -143,6 +143,19 @@ describe("handleWebhookEvent", () => {
     expect(queue.messages).toEqual([]);
   });
 
+  it("accepts but does not enqueue an event for another athlete", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const queue = stubQueue();
+    const response = await handleWebhookEvent(
+      eventRequest({ ...CREATE_EVENT, owner_id: 1 }),
+      testEnv({ INGEST_QUEUE: queue }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(queue.messages).toEqual([]);
+    warn.mockRestore();
+  });
+
   it("accepts but does not enqueue a non-numeric object_id", async () => {
     const queue = stubQueue();
     const response = await handleWebhookEvent(

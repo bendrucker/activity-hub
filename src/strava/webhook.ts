@@ -58,6 +58,12 @@ export async function handleWebhookEvent(
     return new Response("Forbidden", { status: 403 });
   }
 
+  const ownerId = body.owner_id;
+  if (ownerId !== undefined && String(ownerId) !== env.STRAVA_ATHLETE_ID) {
+    console.warn(`ignoring Strava webhook event for athlete ${String(ownerId)}`);
+    return new Response(null, { status: 200 });
+  }
+
   const aspectType = body.aspect_type;
   const objectType = body.object_type;
   const objectId = Number(body.object_id);
