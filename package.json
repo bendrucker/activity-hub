@@ -24,7 +24,7 @@
   "devDependencies": {
     "@ast-grep/cli": "^0.45.3",
     "@cloudflare/vitest-plugin": "^1.11.3",
-    "@types/bun": "^1.4.2",
+    "@types/bun": "^1.4.5",
     "@types/mapbox__polyline": "^1.0.5",
     "@types/tz-lookup": "^6.1.2",
     "oxfmt": "0.72.0",
