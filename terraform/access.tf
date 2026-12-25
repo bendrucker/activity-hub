@@ -97,16 +97,3 @@ import {
   to = cloudflare_zero_trust_access_application.hub_auth
   id = "accounts/72bdc77341dc52a3cf4a94097f9ad96f/8737c874-5c6b-4a1e-b89e-248bd2a9533c"
 }
-
-# The token the policy used before the rotation. Cloudflare refused to delete it
-# while the policy named it, so it comes back into state here, unreferenced, and
-# removing this block deletes it.
-resource "cloudflare_zero_trust_access_service_token" "retired" {
-  account_id = var.cloudflare_account_id
-  name       = "activity-hub automation"
-}
-
-import {
-  to = cloudflare_zero_trust_access_service_token.retired
-  id = "accounts/72bdc77341dc52a3cf4a94097f9ad96f/b2abbe4d-5586-4fee-b8c1-457d10485be4"
-}
