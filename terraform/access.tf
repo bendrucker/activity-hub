@@ -15,23 +15,20 @@ import {
   id = "72bdc77341dc52a3cf4a94097f9ad96f/4a5528c8-2bc2-4d8c-b8d5-b7134b5c7f28"
 }
 
-resource "cloudflare_zero_trust_access_service_token" "hub" {
+# Cloudflare returns a service token's secret only when it creates one, and the
+# provider doesn't save the secret a client_secret_version bump issues, so a
+# rotation replaces the token. Change the input below to rotate it.
+resource "terraform_data" "access_token_rotation" {
+  input = "2026-12-25"
+}
+
+resource "cloudflare_zero_trust_access_service_token" "automation" {
   account_id = var.cloudflare_account_id
   name       = "activity-hub automation"
 
-  # Incrementing this issues a new client_secret and puts it in state. The
-  # previous secret keeps working until previous_client_secret_expires_at.
-  client_secret_version             = 3
-  previous_client_secret_expires_at = "2026-12-19T00:00:00Z"
-}
-
-# Access ids carry an `accounts/` prefix that the DNS record and the workers
-# route do not. Cloudflare hands back the client secret once, at create, so the
-# import adopts the token without it, and only a rotation puts a readable secret
-# back in state.
-import {
-  to = cloudflare_zero_trust_access_service_token.hub
-  id = "accounts/72bdc77341dc52a3cf4a94097f9ad96f/b2abbe4d-5586-4fee-b8c1-457d10485be4"
+  lifecycle {
+    replace_triggered_by = [terraform_data.access_token_rotation]
+  }
 }
 
 # Service tokens carry no identity, so they need a policy that asks for none.
@@ -42,7 +39,7 @@ resource "cloudflare_zero_trust_access_policy" "hub_automation" {
 
   include = [{
     service_token = {
-      token_id = cloudflare_zero_trust_access_service_token.hub.id
+      token_id = cloudflare_zero_trust_access_service_token.automation.id
     }
   }]
 }

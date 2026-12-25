@@ -205,10 +205,10 @@ ADMIN_TOKEN=$(aws secretsmanager get-secret-value --secret-id terraform/activity
   --query SecretString --output text | jq -r .ADMIN_TOKEN)
 ```
 
-Cloudflare returns a service token's secret only when it issues one, so
-incrementing `client_secret_version` on the resource is how a new secret reaches
-state. The previous secret keeps working until
-`previous_client_secret_expires_at`.
+Cloudflare returns a service token's secret only when it creates one, so a
+rotation replaces the token: changing the `input` of
+`terraform_data.access_token_rotation` does it on the next apply, and the old
+secret stops working at once.
 
 `ADMIN_TOKEN` is a `random_password` in `bendrucker/infrastructure`. Changing
 its `keepers` date rotates it there, and the next deploy here uploads the new
