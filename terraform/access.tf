@@ -97,3 +97,13 @@ import {
   to = cloudflare_zero_trust_access_application.hub_auth
   id = "accounts/72bdc77341dc52a3cf4a94097f9ad96f/8737c874-5c6b-4a1e-b89e-248bd2a9533c"
 }
+
+# The policy has to move to the new token before Cloudflare lets the old one
+# go, so the old token leaves state here and a later change deletes it.
+removed {
+  from = cloudflare_zero_trust_access_service_token.hub
+
+  lifecycle {
+    destroy = false
+  }
+}
