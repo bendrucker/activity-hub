@@ -89,7 +89,7 @@ jobs:
       - run: bun install --frozen-lockfile
       # bendrucker/infrastructure mints the Cloudflare credentials and keeps
       # them in this secret, so a rotation there reaches the next deploy.
-      - uses: aws-actions/configure-aws-credentials@v5
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::278105230435:role/managed/activity-hub-ci
           aws-region: us-east-1
